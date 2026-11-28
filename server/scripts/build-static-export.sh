@@ -20,6 +20,11 @@ echo "copying sources to $WORK"
 tar -C "$ROOT" --exclude=./node_modules --exclude=./.next --exclude=./out --exclude=./server --exclude=./.git -cf - . | tar -C "$WORK" -xf -
 
 rm -rf "$WORK/src/app/api"
+# Metadata routes (robots.txt, sitemap.xml) are route handlers too: `output: "export"` rejects
+# them unless they are marked force-static ("Failed to collect page data for /robots.txt").
+for f in "$WORK"/src/app/robots.ts "$WORK"/src/app/sitemap.ts; do
+  [ -f "$f" ] && echo 'export const dynamic = "force-static";' >> "$f"
+done
 cat > "$WORK/next.config.ts" <<'CFG'
 import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
