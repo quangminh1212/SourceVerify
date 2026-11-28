@@ -137,3 +137,14 @@ app trusts them for rate limiting. If the app is reachable without nginx, set `T
   (`tests/fixtures/gen_golden.mjs`, Node >= 22 with `--experimental-strip-types`).
 * `tests/api.rs`: integration tests against the axum `Router` (tower `oneshot`) with mock
   upstreams for Google tokeninfo and social pages.
+
+## Measurements (one dev machine, indicative only)
+
+* Release binary: 4.48 MB (Linux x86_64, WSL2 Ubuntu 24.04), 3.86 MB (Windows).
+* Idle RSS: 4.9 MB on Linux (VmRSS), 5.0 MB after 8 s of load; Windows working set 6.6 MB idle.
+* Load (Windows native, `scripts/loadtest.mjs`, 64 keep-alive connections, 8 s): `/healthz`
+  about 3.8k req/s (p50 15 ms, p99 41 ms); `/` static file about 1.7k req/s. These numbers are
+  limited by the single-threaded Node load generator sharing the machine, not by the server;
+  no oha/wrk/bombardier was available. Peak working set under load 12.9 MB.
+* `/api/analyze` cost is dominated by image decoding and the signal math; concurrency is bounded
+  by `ANALYZE_CONCURRENCY`. It was not load tested.
