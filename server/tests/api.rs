@@ -574,3 +574,52 @@ async fn extract_url_rate_limited() {
     }
     assert_eq!(last, 429);
 }
+
+#[tokio::test]
+async fn analyze_auth_bypass_attempts_all_rejected() {
+    let (app, st) = app(test_config());
+    let good = key(&st);
+    let img = png(8, 8);
+    // Credential variants that must NOT authenticate.
+    let bad: Vec<(&str, String)> = vec![
+        ("authorization", "Bearer".into()),
+        ("authorization", "Bearer  ".into()),
+        ("authorization", "Basic ".to_string() + &good),
+        ("authorization", "Token ".to_string() + &good),
+        ("authorization", format!("Bearer {good}x")),
+        ("authorization", format!("Bearer {}", good.to_uppercase())),
+        ("authorization", format!("Bearer {}", &good[..good.len() - 1])),
+        ("authorization", format!("Bearer sv_ {good}")),
+        ("x-api-key", "sv_".into()),
+        ("x-api-key", "null".into()),
+        ("x-api-key", "undefined".into()),
+        ("x-api-key", format!("{good}\u{0}")),
+        ("x-api-key", format!("{good},{good}")),
+        ("x-api-key", good.to_uppercase()),
+        ("x-api-key", "x".repeat(5000)),
+    ];
+    for (h, v) in bad {
+        let Ok(hv) = axum::http::HeaderValue::from_str(&v) else { continue };
+        let r = send(&app, req("POST", "/api/analyze").header(h, hv).body(Body::from(img.clone())).unwrap()).await;
+        assert!(matches!(r.status().as_u16(), 401 | 403), "{h}: {v:.40} -> {}", r.status());
+    }
+    // Path / method variants must never reach the handler unauthenticated.
+    for (m, uri) in [
+        ("POST", "/api/analyze/"), ("POST", "/API/analyze"), ("POST", "/api//analyze"), ("POST", "/api/analyze/."),
+        ("POST", "/api/%61nalyze"), ("POST", "/api/analyze%2f"), ("GET", "/api/analyze"), ("PUT", "/api/analyze"), ("PATCH", "/api/analyze"),
+    ] {
+        let r = send(&app, req(m, uri).body(Body::from(img.clone())).unwrap()).await;
+        assert!(matches!(r.status().as_u16(), 401 | 403 | 404 | 405), "{m} {uri} -> {}", r.status());
+        assert_ne!(r.status(), 200, "{m} {uri}");
+    }
+    // Method override headers are ignored: a GET stays a GET.
+    for h in ["x-http-method-override", "x-http-method", "x-method-override"] {
+        let r = send(&app, req("GET", "/api/analyze").header(h, "POST").body(Body::from(img.clone())).unwrap()).await;
+        assert_eq!(r.status(), 405, "{h}");
+    }
+    // Sanity: the genuine key still works, in both header forms and case-insensitive scheme.
+    for (h, v) in [("x-api-key", good.clone()), ("authorization", format!("Bearer {good}")), ("authorization", format!("bearer {good}"))] {
+        let r = send(&app, req("POST", "/api/analyze").header(h, v).body(Body::from(img.clone())).unwrap()).await;
+        assert_eq!(r.status(), 200, "{h}");
+    }
+}
