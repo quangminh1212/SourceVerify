@@ -25,9 +25,9 @@ cargo test                     # unit + integration + TS parity tests
 cargo clippy --all-targets -- -D warnings
 ```
 
-Release profile: `opt-level=3`, `lto`, `codegen-units=1`, `strip`, `panic=abort`.
-Because of `panic=abort`, a bug that panics kills the process; run it under a supervisor
-(systemd `Restart=always`, below).
+Release profile: `opt-level=3`, `lto`, `codegen-units=1`, `strip`, `panic=unwind`.
+Panics inside request handlers or the blocking analysis pool are contained (the request fails
+with 500) instead of killing the process; still run it under a supervisor (systemd `Restart=always`, below).
 
 ### Static UI
 
